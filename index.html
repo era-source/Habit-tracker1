@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Habit Tracker Dashboard</title>
+
+  <!-- Correct Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f6f7fb;
+      color: #222;
+      transition: background 0.3s, color 0.3s;
+    }
+
+    body.dark {
+      background: #1e1e1e;
+      color: #eee;
+    }
+
+    header {
+      padding: 20px;
+      background: white;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: background 0.3s, color 0.3s;
+    }
+
+    body.dark header {
+      background: #2c2c2c;
+      color: #eee;
+    }
+
+    .wrapper {
+      max-width: 1100px;
+      margin: auto;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 20px;
+    }
+
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+      transition: background 0.3s, color 0.3s;
+    }
+
+    body.dark .card {
+      background: #2c2c2c;
+      color: #eee;
+    }
+
+    .calendar {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .day {
+      padding: 10px;
+      height: 70px;
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      text-align: center;
+      transition: background 0.3s, border-color 0.3s;
+    }
+
+    body.dark .day {
+      background: #3a3a3a;
+      border-color: #555;
+    }
+
+    .day.done {
+      background: #c9f7d6;
+      border-color: #7cd889;
+    }
+
+    body.dark .day.done {
+      background: #4a9950;
+      border-color: #7cd889;
+    }
+
+    .streak-box {
+      font-size: 40px;
+      font-weight: bold;
+    }
+
+    .dark-mode-toggle,
+    .month-nav {
+      padding: 8px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      background: #333;
+      color: #fff;
+      border: none;
+      margin-left: 4px;
+      transition: background 0.3s;
+    }
+
+    .dark-mode-toggle:hover,
+    .month-nav:hover {
+      background: #555;
+    }
+
+    canvas {
+      max-width: 100%;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <h1>Habit Tracker</h1>
+
+    <div>
+      <select id="habitSelect"></select>
+      <button class="dark-mode-toggle" id="toggleDark">Toggle Dark Mode</button>
+    </div>
+  </header>
+
+  <div class="wrapper">
+
+    <div class="card">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+        <div>
+          <button class="month-nav" id="prevMonth">◀</button>
+          <span id="monthLabel"></span>
+          <button class="month-nav" id="nextMonth">▶</button>
+        </div>
+      </div>
+
+      <div class="calendar" id="calendar"></div>
+    </div>
+
+    <div class="card">
+      <h3>Current Streak</h3>
+      <div class="streak-box" id="streakCount">0</div>
+
+      <h3>Charts</h3>
+      <canvas id="weeklyChart" height="150"></canvas>
+      <canvas id="monthlyChart" height="150"></canvas>
+    </div>
+
+  </div>
+
+  <script>
+    const habitSelect = document.getElementById('habitSelect');
+    const calendarEl = document.getElementById('calendar');
+    const monthLabel = document.getElementById('monthLabel');
+    const streakCount = document.getElementById('streakCount');
+    const toggleDark = document.getElementById('toggleDark');
+    const prevMonth = document.getElementById('prevMonth');
+    const nextMonth = document.getElementById('nextMonth');
+
+    const weeklyCanvas = document.getElementById('weeklyChart').getContext('2d');
+    const monthlyCanvas = document.getElementById('monthlyChart').getContext('2d');
+
+    let weeklyChartInstance, monthlyChartInstance;
+
+    const habits = ["Exercise", "Read", "Meditate"];
+    let selectedHabit = habits[0];
+    let currentDate = new Date();
+
+    // Load habits into dropdown
+    habits.forEach(h => {
+      const opt = document.createElement('option');
+      opt.value = h;
+      opt.textContent = h;
+      habitSelect.appendChild(opt);
+    });
+
+    habitSelect.addEventListener('change', e => {
+      selectedHabit = e.target.value;
+      renderCalendar();
+    });
+
+    toggleDark.addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      renderCalendar();
+      renderCharts();
+    });
+
+    prevMonth.addEventListener('click', () => {
+      currentDate.setMonth(currentDate.getMonth() - 1);
+      if (currentDate.getFullYear() < 2020) currentDate.setFullYear(2020);
+      renderCalendar();
+    });
+
+    nextMonth.addEventListener('click', () => {
+      currentDate.setMonth(currentDate.getMonth() + 1);
+      renderCalendar();
+    });
+
+    function getData() {
+      return JSON.parse(localStorage.getItem('habitData') || '{}');
+    }
+
+    function saveData(d) {
+      localStorage.setItem('habitData', JSON.stringify(d));
+    }
+
+    function toggleDay(dateStr) {
+      const data = getData();
+      data[selectedHabit] = data[selectedHabit] || {};
+      data[selectedHabit][dateStr] = !data[selectedHabit][dateStr];
+      saveData(data);
+
+      renderCalendar();
+    }
+
+    function calculateStreak() {
+      const data = getData()[selectedHabit] || {};
+      let streak = 0;
+      let date = new Date();
+
+      while (true) {
+        const iso = date.toISOString().split('T')[0];
+        if (data[iso]) streak++;
+        else break;
+
+        date.setDate(date.getDate() - 1);
+      }
+
+      streakCount.textContent = streak;
+    }
+
+    function generateCalendar() {
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth();
+
+      const first = new Date(year, month, 1);
+      const start = new Date(first);
+      start.setDate(first.getDate() - first.getDay());
+
+      calendarEl.innerHTML = '';
+      monthLabel.textContent = currentDate.toLocaleString('default', {
+        month: 'long',
+        year: 'numeric'
+      });
+
+      const data = getData()[selectedHabit] || {};
+
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+
+        const iso = d.toISOString().split('T')[0];
+
+        const div = document.createElement('div');
+        div.className = 'day';
+
+        if (data[iso]) div.classList.add('done');
+
+        div.textContent = d.getDate();
+        div.onclick = () => toggleDay(iso);
+
+        calendarEl.appendChild(div);
+      }
+
+      calculateStreak();
+    }
+
+    function renderCharts() {
+      const data = getData()[selectedHabit] || {};
+
+      // Weekly Chart
+      const weeklyLabels = [], weeklyData = [];
+
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+
+        const iso = d.toISOString().split('T')[0];
+
+        weeklyLabels.push(d.toLocaleDateString('default', {
+          month: 'short',
+          day: 'numeric'
+        }));
+
+        weeklyData.push(data[iso] ? 1 : 0);
+      }
+
+      if (weeklyChartInstance) weeklyChartInstance.destroy();
+
+      weeklyChartInstance = new Chart(weeklyCanvas, {
+        type: 'line',
+        data: {
+          labels: weeklyLabels,
+          datasets: [{
+            label: 'Completion',
+            data: weeklyData,
+            borderColor: '#3b82f6',
+            backgroundColor: 'rgba(59,130,246,0.2)',
+            fill: true
+          }]
+        },
+        options: {
+          scales: {
+            y: {
+              min: 0,
+              max: 1,
+              ticks: { callback: v => v * 100 + '%' }
+            }
+          }
+        }
+      });
+
+      // Monthly Chart
+      const monthlyLabels = [], monthlyData = [];
+
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date();
+        d.setMonth(d.getMonth() - i);
+
+        const start = new Date(d.getFullYear(), d.getMonth(), 1);
+        const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+
+        let total = 0, done = 0;
+
+        for (let day = new Date(start); day <= end; day.setDate(day.getDate() + 1)) {
+          const iso = day.toISOString().split('T')[0];
+          total++;
+          if (data[iso]) done++;
+        }
+
+        monthlyLabels.push(d.toLocaleString('default', { month: 'short', year: 'numeric' }));
+        monthlyData.push(total ? done / total : 0);
+      }
+
+      if (monthlyChartInstance) monthlyChartInstance.destroy();
+
+      monthlyChartInstance = new Chart(monthlyCanvas, {
+        type: 'line',
+        data: {
+          labels: monthlyLabels,
+          datasets: [{
+            label: 'Completion',
+            data: monthlyData,
+            borderColor: '#10b981',
+            backgroundColor: 'rgba(16,185,129,0.2)',
+            fill: true
+          }]
+        },
+        options: {
+          scales: {
+            y: {
+              min: 0,
+              max: 1,
+              ticks: { callback: v => v * 100 + '%' }
+            }
+          }
+        }
+      });
+    }
+
+    function renderCalendar() {
+      generateCalendar();
+      renderCharts();
+    }
+
+    renderCalendar();
+  </script>
+
+</body>
+
+</html>
